@@ -1,13 +1,18 @@
+
 module.exports = {
   apps : [{
-    name   : "minecraft-panel",
+    name   : "mcp-panel",
     script : "server.js",
-    watch  : false,
-    instances: 1,
-    autorestart: true,
-    max_memory_restart: '1G',
+    watch: true,
+    ignore_watch: ["node_modules", "*.log", "servers/*"],
+    watch_options: {
+      "followSymlinks": false
+    },
     env: {
-      TZ: "America/Sao_Paulo"
+      "NODE_ENV": "development",
+    },
+    env_production: {
+       "NODE_ENV": "production"
     }
   }]
 }

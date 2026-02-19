@@ -11,6 +11,7 @@ const { rimraf } = require('rimraf');
 const AdmZip = require('adm-zip');
 const https = require('https');
 const url = require('url');
+const fileUpload = require('express-fileupload');
 
 const app = express();
 const server = http.createServer(app);
@@ -38,8 +39,14 @@ const SPIGET_API_URL = 'https://api.spiget.org/v2';
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
+app.use(fileUpload());
 
 // --- Helper Functions ---
+const safeJoin = (base, target) => {
+    const targetPath = target && target.startsWith('/') ? target.substring(1) : target || '';
+    return path.resolve(base, targetPath);
+};
+
 const runCommand = (socket, command, args, cwd, eventName = 'creation-status') => {
     return new Promise((resolve, reject) => {
         const proc = spawn(command, args, { cwd, shell: true });
@@ -65,6 +72,40 @@ async function downloadFile(url, destPath, socket, eventName = 'creation-status'
         throw new Error(`Failed to download ${fileName}: ${error.message}`);
     }
 }
+
+// --- Upload Endpoint ---
+app.post('/upload', async (req, res) => {
+    try {
+        if (!req.files || Object.keys(req.files).length === 0) {
+            return res.status(400).send('No files were uploaded.');
+        }
+
+        const { serverName, subPath } = req.body;
+        if (!serverName) {
+            return res.status(400).send('Server name is required.');
+        }
+
+        const serverDir = path.join(__dirname, serverName);
+        const uploadDir = safeJoin(serverDir, subPath);
+
+        if (!uploadDir.startsWith(serverDir)) { // Prevent traversal
+            return res.status(403).send('Access denied.');
+        }
+        
+        await fsp.mkdir(uploadDir, { recursive: true });
+
+        const uploadedFile = req.files.file;
+        const uploadPath = path.join(uploadDir, uploadedFile.name);
+
+        await uploadedFile.mv(uploadPath);
+        
+        res.status(200).send({ message: `File '${uploadedFile.name}' uploaded successfully.` });
+
+    } catch (error) {
+        console.error('[FILE UPLOAD ERROR]', error);
+        res.status(500).send('Error uploading file: ' + error.message);
+    }
+});
 
 // --- JDK & Start Script Logic ---
 function getJdkPackage(mcVersion) {
@@ -519,7 +560,7 @@ socket.on('download-plugin', async ({ pluginId, serverName, source }) => {
     socket.on('list-files', async ({ serverName, subPath }) => {
         try {
             const serverDir = path.join(__dirname, serverName);
-            const requestedPath = path.join(serverDir, subPath || '');
+            const requestedPath = safeJoin(serverDir, subPath);
             
             if (!requestedPath.startsWith(serverDir)) { // Prevent directory traversal
                 throw new Error('Access denied.');
@@ -527,7 +568,7 @@ socket.on('download-plugin', async ({ pluginId, serverName, source }) => {
 
             const entries = await fsp.readdir(requestedPath, { withFileTypes: true });
             const files = entries.map(e => ({ name: e.name, isDirectory: e.isDirectory() }));
-            socket.emit('file-list', { files, path: subPath || '' });
+            socket.emit('file-list', { files, path: subPath || '/' });
         } catch (error) {
             socket.emit('file-manager-error', { error: error.message });
         }
@@ -536,7 +577,7 @@ socket.on('download-plugin', async ({ pluginId, serverName, source }) => {
     socket.on('read-file', async ({ serverName, filePath }) => {
         try {
             const serverDir = path.join(__dirname, serverName);
-            const requestedPath = path.join(serverDir, filePath);
+            const requestedPath = safeJoin(serverDir, filePath);
             if (!requestedPath.startsWith(serverDir)) throw new Error('Access denied.');
             
             const content = await fsp.readFile(requestedPath, 'utf-8');
@@ -549,11 +590,11 @@ socket.on('download-plugin', async ({ pluginId, serverName, source }) => {
     socket.on('write-file', async ({ serverName, filePath, content }) => {
         try {
             const serverDir = path.join(__dirname, serverName);
-            const requestedPath = path.join(serverDir, filePath);
+            const requestedPath = safeJoin(serverDir, filePath);
             if (!requestedPath.startsWith(serverDir)) throw new Error('Access denied.');
 
             await fsp.writeFile(requestedPath, content, 'utf-8');
-            socket.emit('file-manager-success', { message: `File '${filePath}' saved successfully.` });
+            socket.emit('file-manager-success', { message: `File '${path.basename(filePath)}' saved successfully.` });
         } catch (error) {
             socket.emit('file-manager-error', { error: `Could not save file: ${error.message}` });
         }
@@ -562,13 +603,89 @@ socket.on('download-plugin', async ({ pluginId, serverName, source }) => {
     socket.on('delete-file', async ({ serverName, filePath }) => {
         try {
             const serverDir = path.join(__dirname, serverName);
-            const requestedPath = path.join(serverDir, filePath);
+            const requestedPath = safeJoin(serverDir, filePath);
             if (!requestedPath.startsWith(serverDir)) throw new Error('Access denied.');
 
             await rimraf(requestedPath);
-            socket.emit('file-manager-success', { message: `'${filePath}' deleted successfully.` });
+            socket.emit('file-manager-success', { message: `'${path.basename(filePath)}' deleted successfully.` });
         } catch (error) {
             socket.emit('file-manager-error', { error: `Could not delete: ${error.message}` });
+        }
+    });
+    
+    socket.on('create-folder', async ({ serverName, folderPath }) => {
+        try {
+            const serverDir = path.join(__dirname, serverName);
+            const newFolderPath = safeJoin(serverDir, folderPath);
+            if (!newFolderPath.startsWith(serverDir)) throw new Error('Access denied.');
+            await fsp.mkdir(newFolderPath, { recursive: true });
+            socket.emit('file-manager-success', { message: `Folder '${path.basename(folderPath)}' created.` });
+        } catch (error) {
+            socket.emit('file-manager-error', { error: `Could not create folder: ${error.message}` });
+        }
+    });
+
+    socket.on('rename-item', async ({ serverName, oldPath, newName }) => {
+        try {
+            const serverDir = path.join(__dirname, serverName);
+            const oldItemPath = safeJoin(serverDir, oldPath);
+            const newItemPath = path.join(path.dirname(oldItemPath), newName);
+
+            if (!oldItemPath.startsWith(serverDir) || !newItemPath.startsWith(serverDir)) {
+                 throw new Error('Access denied.');
+            }
+            
+            await fsp.rename(oldItemPath, newItemPath);
+            socket.emit('file-manager-success', { message: `Renamed to '${newName}'.` });
+        } catch (error) {
+            socket.emit('file-manager-error', { error: `Could not rename: ${error.message}` });
+        }
+    });
+    
+    socket.on('zip-items', async ({ serverName, items, zipFileName, destinationPath }) => {
+        try {
+            const serverDir = path.join(__dirname, serverName);
+            const destDir = safeJoin(serverDir, destinationPath);
+            if (!destDir.startsWith(serverDir)) throw new Error('Access denied.');
+
+            const zip = new AdmZip();
+            for (const item of items) {
+                const itemPath = safeJoin(serverDir, item.path);
+                 if (!itemPath.startsWith(serverDir)) {
+                    console.warn(`Skipping zipping of '${item.path}' due to access restrictions.`);
+                    continue;
+                 }
+                 const stat = await fsp.stat(itemPath);
+                if (stat.isDirectory()) {
+                    zip.addLocalFolder(itemPath, path.basename(itemPath));
+                } else {
+                    zip.addLocalFile(itemPath);
+                }
+            }
+            const zipOutputPath = path.join(destDir, zipFileName);
+            zip.writeZip(zipOutputPath);
+
+            socket.emit('file-manager-success', { message: `Archive '${zipFileName}' created.` });
+        } catch (error) {
+             console.error('[ZIP ERROR]', error);
+            socket.emit('file-manager-error', { error: `Could not create zip: ${error.message}` });
+        }
+    });
+
+    socket.on('extract-zip', async ({ serverName, zipFilePath }) => {
+        try {
+            const serverDir = path.join(__dirname, serverName);
+            const filePath = safeJoin(serverDir, zipFilePath);
+            if (!filePath.startsWith(serverDir) || !filePath.endsWith('.zip')) {
+                throw new Error('Invalid file or access denied.');
+            }
+            
+            const zip = new AdmZip(filePath);
+            zip.extractAllTo(path.dirname(filePath), /*overwrite*/ true);
+
+            socket.emit('file-manager-success', { message: `Extracted '${path.basename(zipFilePath)}'.` });
+        } catch (error) {
+            socket.emit('file-manager-error', { error: `Could not extract zip: ${error.message}` });
         }
     });
 

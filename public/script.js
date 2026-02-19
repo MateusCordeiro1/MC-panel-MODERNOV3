@@ -5,10 +5,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- UTILITY FUNCTIONS ---
     const showToast = (message, type = 'info') => {
         const toastContainer = document.getElementById('toast-container');
+        if (!toastContainer) {
+            const container = document.createElement('div');
+            container.id = 'toast-container';
+            document.body.appendChild(container);
+        }
         const toast = document.createElement('div');
         toast.className = `toast ${type}`;
         toast.textContent = message;
-        toastContainer.appendChild(toast);
+        document.getElementById('toast-container').appendChild(toast);
         setTimeout(() => toast.remove(), 5000);
     };
 
@@ -499,26 +504,34 @@ document.addEventListener('DOMContentLoaded', () => {
             this.shadowRoot.innerHTML = `
                 <style>
                     :host { display: block; }
-                    h2 { font-size: 1.75rem; font-weight: 500; color: var(--text-primary); padding-bottom: 0.5rem; border-bottom: 1px solid var(--border-color); margin-bottom: 1.5rem; }
-                    .file-manager-layout { display: grid; grid-template-columns: 300px 1fr; gap: 1.5rem; height: 70vh; }
-                    .file-browser, .file-viewer { background-color: var(--bg-medium); border-radius: 12px; padding: 1.5rem; overflow: auto; }
+                     h2 { font-size: 1.75rem; font-weight: 500; color: var(--text-primary); padding-bottom: 0.5rem; border-bottom: 1px solid var(--border-color); margin-bottom: 1.5rem; }
+                    .file-manager-layout { display: grid; grid-template-columns: 320px 1fr; gap: 1.5rem; height: 75vh; }
+                    .file-browser, .file-viewer { background-color: var(--bg-medium); border-radius: 12px; padding: 1.5rem; overflow: auto; display: flex; flex-direction: column; }
                     #server-selection { margin-bottom: 1rem; }
                     #server-select { width: 100%; padding: 0.75rem; background-color: var(--bg-light); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; font-size: 1rem; }
                     
-                    #current-path { background-color: var(--bg-dark); padding: 0.5rem 0.75rem; border-radius: 6px; font-family: var(--font-family-mono); color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem; border: 1px solid var(--border-color); }
+                    .browser-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+                    .btn { padding: 0.5rem 1rem; border: none; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 500; transition: all 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 4px var(--shadow-color-dark); text-decoration: none; color: #fff; }
+                    .btn-primary { background-color: var(--accent-blue); }
+                    .btn-secondary { background-color: #555; }
+                    .btn-danger { background-color: var(--accent-red); }
+                    .btn-small { padding: 0.4rem 0.8rem; font-size: 0.8rem; }
+
+                    #current-path { background-color: var(--bg-dark); padding: 0.5rem 0.75rem; border-radius: 6px; font-family: var(--font-family-mono); color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem; border: 1px solid var(--border-color); white-space: nowrap; overflow-x: auto; }
                     
+                    #file-list-wrapper { flex-grow: 1; overflow-y: auto; }
                     #file-list { list-style: none; padding: 0; margin: 0; }
-                    .file-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; cursor: pointer; border-radius: 6px; }
-                    .file-item:hover { background-color: var(--bg-light); }
+                    .file-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem; cursor: pointer; border-radius: 6px; user-select: none; }
+                    .file-item:hover, .file-item.selected { background-color: var(--bg-light); }
+                    .file-item input[type="checkbox"] { margin-right: 0.5rem; }
                     .file-icon { width: 20px; height: 20px; flex-shrink: 0; background-size: contain; background-repeat: no-repeat; background-position: center; }
                     .file-icon.folder { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a0a0a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'%3E%3C/path%3E%3C/svg%3E"); }
                     .file-icon.file { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a0a0a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z'%3E%3C/path%3E%3Cpolyline points='13 2 13 9 20 9'%3E%3C/polyline%3E%3C/svg%3E"); }
+                    .file-icon.zip { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23a0a0a0'%3E%3Cpath d='M20 6h-8L10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-2 6h-2v2h2v2h-2v2h-2v-2h-2v-2h2v-2h-2v-2h2v2h2v-2h2v2z'/%3E%3C/svg%3E"); }
 
-                    #file-content { width: 100%; height: calc(100% - 4rem); background-color: var(--bg-dark); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; font-family: var(--font-family-mono); font-size: 0.9rem; resize: none; }
-                    .file-actions { margin-top: 1rem; display: flex; gap: 1rem; }
-                    .btn { padding: 0.75rem 1.25rem; border: none; border-radius: 8px; cursor: pointer; font-size: 0.95rem; font-weight: 500; transition: all 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 2px 5px var(--shadow-color-dark); text-decoration: none; color: #fff; }
-                    .btn-primary { background-color: var(--accent-blue); }
-                    .btn-danger { background-color: var(--accent-red); }
+                    #file-content { flex-grow: 1; background-color: var(--bg-dark); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; font-family: var(--font-family-mono); font-size: 0.9rem; resize: none; }
+                    .viewer-actions { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 1rem; }
+                    #editing-file-path { font-family: var(--font-family-mono); font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
                 </style>
                 <section>
                     <h2>File Manager</h2>
@@ -528,15 +541,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                     <div class="file-manager-layout">
                         <div class="file-browser">
+                             <div class="browser-actions">
+                                <button id="upload-btn" class="btn btn-primary">Upload</button>
+                                <input type="file" id="file-upload-input" style="display: none;">
+                                <button id="new-folder-btn" class="btn btn-secondary">New Folder</button>
+                                <button id="rename-btn" class="btn btn-secondary">Rename</button>
+                                <button id="zip-btn" class="btn btn-secondary">Zip</button>
+                                <button id="extract-btn" class="btn btn-secondary">Extract</button>
+                                <button id="delete-btn" class="btn btn-danger">Delete</button>
+                            </div>
                             <div id="current-path">/</div>
-                            <ul id="file-list"></ul>
+                            <div id="file-list-wrapper"><ul id="file-list"></ul></div>
                         </div>
                         <div class="file-viewer">
-                            <h3 id="editing-file-path"></h3>
-                            <textarea id="file-content"></textarea>
-                            <div class="file-actions">
-                                <button id="save-file-btn" class="btn btn-primary">Save</button>
-                                <button id="delete-file-btn" class="btn btn-danger">Delete</button>
+                            <h3 id="editing-file-path">No file selected</h3>
+                            <textarea id="file-content" placeholder="Select a file to view or edit its content..."></textarea>
+                            <div class="viewer-actions">
+                                <button id="save-file-btn" class="btn btn-primary" disabled>Save Content</button>
                             </div>
                         </div>
                     </div>
@@ -551,53 +572,50 @@ document.addEventListener('DOMContentLoaded', () => {
             this.currentPathEl = this.shadowRoot.getElementById('current-path');
             this.editingFilePathEl = this.shadowRoot.getElementById('editing-file-path');
             this.saveBtn = this.shadowRoot.getElementById('save-file-btn');
-            this.deleteBtn = this.shadowRoot.getElementById('delete-file-btn');
+            this.deleteBtn = this.shadowRoot.getElementById('delete-btn');
+            this.uploadBtn = this.shadowRoot.getElementById('upload-btn');
+            this.uploadInput = this.shadowRoot.getElementById('file-upload-input');
+            this.newFolderBtn = this.shadowRoot.getElementById('new-folder-btn');
+            this.renameBtn = this.shadowRoot.getElementById('rename-btn');
+            this.zipBtn = this.shadowRoot.getElementById('zip-btn');
+            this.extractBtn = this.shadowRoot.getElementById('extract-btn');
 
             this.currentServer = null;
             this.currentFilePath = null;
+            this.selectedItems = new Set();
 
             this.serverSelect.addEventListener('change', () => {
                 this.currentServer = this.serverSelect.value;
-                this.currentFilePath = null;
-                this.fileContent.value = '';
-                this.editingFilePathEl.textContent = '';
+                this.resetFileView();
                 this.requestFiles('/');
             });
 
+            this.uploadBtn.addEventListener('click', () => this.uploadInput.click());
+            this.uploadInput.addEventListener('change', (e) => this.handleUpload(e.target.files[0]));
+            this.newFolderBtn.addEventListener('click', () => this.createNewFolder());
+            this.renameBtn.addEventListener('click', () => this.renameSelectedItem());
+            this.deleteBtn.addEventListener('click', () => this.deleteSelectedItems());
+            this.zipBtn.addEventListener('click', () => this.zipSelectedItems());
+            this.extractBtn.addEventListener('click', () => this.extractSelectedItem());
             this.saveBtn.addEventListener('click', () => this.saveFile());
-            this.deleteBtn.addEventListener('click', () => this.deleteFile());
 
-            socket.on('existing-servers', ({ servers }) => {
-                const currentServer = this.serverSelect.value;
-                this.serverSelect.innerHTML = '';
-                if (!servers || servers.length === 0) {
-                    this.serverSelect.innerHTML = '<option disabled selected>No servers available</option>';
-                    return;
-                }
-                servers.forEach(serverName => {
-                    const option = document.createElement('option');
-                    option.value = serverName;
-                    option.textContent = serverName;
-                    if (serverName === currentServer) option.selected = true;
-                    this.serverSelect.appendChild(option);
-                });
-                if(!this.currentServer && servers.length > 0){
-                    this.currentServer = servers[0];
-                    this.serverSelect.value = servers[0];
-                    this.requestFiles('/');
-                }
-            });
-
+            socket.on('existing-servers', ({ servers }) => this.populateServerList(servers));
             socket.on('file-list', ({ files, path }) => this.renderFiles(files, path));
             socket.on('file-content', ({ content, path }) => this.renderFileContent(content, path));
             socket.on('file-manager-error', ({ error }) => showToast(error, 'error'));
             socket.on('file-manager-success', ({ message }) => {
                 showToast(message, 'success');
                 this.requestFiles(this.currentPathEl.textContent);
-                this.fileContent.value = '';
-                this.editingFilePathEl.textContent = '';
-                this.currentFilePath = null;
+                this.resetFileView();
             });
+        }
+
+        resetFileView() {
+            this.fileContent.value = '';
+            this.editingFilePathEl.textContent = 'No file selected';
+            this.currentFilePath = null;
+            this.saveBtn.disabled = true;
+            this.selectedItems.clear();
         }
 
         requestFiles(path) {
@@ -605,9 +623,30 @@ document.addEventListener('DOMContentLoaded', () => {
             socket.emit('list-files', { serverName: this.currentServer, subPath: path });
         }
 
+        populateServerList(servers) {
+            const currentServer = this.serverSelect.value;
+            this.serverSelect.innerHTML = '';
+            if (!servers || servers.length === 0) {
+                this.serverSelect.innerHTML = '<option disabled selected>No servers available</option>'; return;
+            }
+            servers.forEach(serverName => {
+                const option = document.createElement('option');
+                option.value = serverName;
+                option.textContent = serverName;
+                if (serverName === currentServer) option.selected = true;
+                this.serverSelect.appendChild(option);
+            });
+            if (!this.currentServer && servers.length > 0) {
+                this.currentServer = servers[0];
+                this.serverSelect.value = servers[0];
+                this.requestFiles('/');
+            }
+        }
+
         renderFiles(files, path) {
             this.fileList.innerHTML = '';
             this.currentPathEl.textContent = path;
+            this.selectedItems.clear();
 
             if (path !== '/') {
                 const parentDir = document.createElement('li');
@@ -619,34 +658,27 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 this.fileList.appendChild(parentDir);
             }
-            
-            if (!files || files.length === 0) {
-                const emptyMsg = document.createElement('li');
-                emptyMsg.textContent = 'This directory is empty.';
-                emptyMsg.style.color = 'var(--text-secondary)';
-                emptyMsg.style.padding = '0.5rem';
-                this.fileList.appendChild(emptyMsg);
-                return;
-            }
 
-            files.sort((a, b) => {
-                if (a.isDirectory !== b.isDirectory) {
-                    return a.isDirectory ? -1 : 1;
-                }
-                return a.name.localeCompare(b.name);
-            });
+            files.sort((a, b) => a.isDirectory === b.isDirectory ? a.name.localeCompare(b.name) : a.isDirectory ? -1 : 1);
 
             files.forEach(file => {
                 const item = document.createElement('li');
                 item.className = 'file-item';
-                const iconClass = file.isDirectory ? 'folder' : 'file';
-                item.innerHTML = `<span class="file-icon ${iconClass}"></span><span>${file.name}</span>`;
-                item.addEventListener('click', () => {
-                    const newPath = path === '/' ? file.name : `${path}/${file.name}`;
+                const fullPath = path === '/' ? file.name : `${path}/${file.name}`;
+                item.dataset.path = fullPath;
+
+                const iconClass = file.isDirectory ? 'folder' : (file.name.endsWith('.zip') ? 'zip' : 'file');
+                item.innerHTML = `<input type="checkbox"><span class="file-icon ${iconClass}"></span><span>${file.name}</span>`;
+
+                item.querySelector('input[type="checkbox"]').addEventListener('change', (e) => {
+                    if (e.target.checked) this.selectedItems.add(fullPath); else this.selectedItems.delete(fullPath);
+                });
+
+                item.querySelector('span').addEventListener('click', () => {
                     if (file.isDirectory) {
-                        this.requestFiles(newPath);
+                        this.requestFiles(fullPath);
                     } else {
-                        socket.emit('read-file', { serverName: this.currentServer, filePath: newPath });
+                        socket.emit('read-file', { serverName: this.currentServer, filePath: fullPath });
                     }
                 });
                 this.fileList.appendChild(item);
@@ -655,31 +687,87 @@ document.addEventListener('DOMContentLoaded', () => {
 
         renderFileContent(content, path) {
             this.fileContent.value = content;
-            this.editingFilePathEl.textContent = path;
+            this.editingFilePathEl.textContent = `Editing: ${path}`;
             this.currentFilePath = path;
-            this.fileContent.readOnly = false;
+            this.saveBtn.disabled = false;
+        }
+
+        handleUpload(file) {
+            if (!file || !this.currentServer) return;
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('serverName', this.currentServer);
+            formData.append('subPath', this.currentPathEl.textContent);
+
+            fetch('/upload', { method: 'POST', body: formData })
+                .then(res => res.json().then(data => ({ ok: res.ok, data })))
+                .then(({ ok, data }) => {
+                    if (ok) {
+                        showToast(data.message, 'success');
+                        this.requestFiles(this.currentPathEl.textContent);
+                    } else {
+                        throw new Error(data.message || 'Upload failed');
+                    }
+                    this.uploadInput.value = ''; // Reset input
+                })
+                .catch(err => showToast(err.message, 'error'));
+        }
+        
+        createNewFolder() {
+            const folderName = prompt("Enter new folder name:");
+            if (!folderName || !this.currentServer) return;
+            const currentDir = this.currentPathEl.textContent;
+            const fullPath = currentDir === '/' ? folderName : `${currentDir}/${folderName}`;
+            socket.emit('create-folder', { serverName: this.currentServer, folderPath: fullPath });
+        }
+
+        renameSelectedItem() {
+            if (this.selectedItems.size !== 1) { return showToast('Please select exactly one item to rename.', 'error'); }
+            const oldPath = this.selectedItems.values().next().value;
+            const oldName = oldPath.split('/').pop();
+            const newName = prompt("Enter new name:", oldName);
+            if (!newName || newName === oldName) return;
+            socket.emit('rename-item', { serverName: this.currentServer, oldPath, newName });
+        }
+
+        deleteSelectedItems() {
+            if (this.selectedItems.size === 0) { return showToast('Please select items to delete.', 'error'); }
+            const items = Array.from(this.selectedItems);
+            if (confirm(`Are you sure you want to delete ${items.length} item(s)?`)) {
+                items.forEach(filePath => socket.emit('delete-file', { serverName: this.currentServer, filePath }));
+            }
+        }
+
+        zipSelectedItems() {
+            if (this.selectedItems.size === 0) { return showToast('Please select items to zip.', 'error'); }
+            const zipFileName = prompt("Enter name for the ZIP file:", "archive.zip");
+            if (!zipFileName) return;
+
+            const items = Array.from(this.selectedItems).map(path => ({ path }));
+            socket.emit('zip-items', { 
+                serverName: this.currentServer, 
+                items, 
+                zipFileName, 
+                destinationPath: this.currentPathEl.textContent
+            });
+        }
+
+        extractSelectedItem() {
+            if (this.selectedItems.size !== 1) { return showToast('Please select a single .zip file to extract.', 'error'); }
+            const zipFilePath = this.selectedItems.values().next().value;
+            if (!zipFilePath.endsWith('.zip')) { return showToast('Selected item is not a zip file.', 'error'); }
+            if (confirm(`Extract all contents of '${zipFilePath.split('/').pop()}'?`)) {
+                socket.emit('extract-zip', { serverName: this.currentServer, zipFilePath });
+            }
         }
 
         saveFile() {
-            if (!this.currentServer || !this.currentFilePath) {
-                showToast('No file selected to save.', 'error');
-                return;
-            }
+            if (!this.currentServer || !this.currentFilePath) { return showToast('No file open to save.', 'error'); }
             socket.emit('write-file', { 
                 serverName: this.currentServer, 
                 filePath: this.currentFilePath, 
                 content: this.fileContent.value 
             });
-        }
-
-        deleteFile() {
-            if (!this.currentServer || !this.currentFilePath) {
-                showToast('No file selected to delete.', 'error');
-                return;
-            }
-            if (confirm(`Are you sure you want to delete '${this.currentFilePath}'?`)) {
-                socket.emit('delete-file', { serverName: this.currentServer, filePath: this.currentFilePath });
-            }
         }
     }
 
@@ -718,4 +806,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Initial Load
     navigate();
     socket.emit('get-existing-servers');
+
+    // Add a global toast container if not present
+    if (!document.getElementById('toast-container')) {
+        const container = document.createElement('div');
+        container.id = 'toast-container';
+        document.body.appendChild(container);
+    }
 });
