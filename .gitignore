@@ -1,4 +1,14 @@
-/node_modules
-/.idx
-/sessions
-*.log
+# Arquivos de log e cache do Minecraft
+paper/
+purpur/
+logs/
+cache/
+
+# Dependencias do Node.js
+node_modules/
+
+# Arquivos de log do npm
+npm-debug.log
+
+# Arquivos de ambiente
+.env
